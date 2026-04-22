@@ -1,0 +1,58 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        NEXT_PUBLIC_APP_URL: https://quantuminsightagency.com
+        NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY}
+        NEXT_PUBLIC_POSTHOG_KEY: ${NEXT_PUBLIC_POSTHOG_KEY}
+        NEXT_PUBLIC_POSTHOG_HOST: ${NEXT_PUBLIC_POSTHOG_HOST:-https://us.i.posthog.com}
+    image: quantum-ia-web:latest
+    container_name: quantum-ia-web
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+      - POSTGRES_URL=postgresql://quantum_ia:${POSTGRES_PASSWORD}@quantum-ia-db:5432/quantum_ia
+    env_file:
+      - .env.production
+    depends_on:
+      quantum-ia-db:
+        condition: service_healthy
+    networks:
+      - quantum-ia-net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  quantum-ia-db:
+    image: postgres:16-alpine
+    container_name: quantum-ia-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: quantum_ia
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: quantum_ia
+    volumes:
+      - quantum-ia-db-data:/var/lib/postgresql/data
+    ports:
+      - "5435:5432"
+    networks:
+      - quantum-ia-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quantum_ia -d quantum_ia"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  quantum-ia-db-data:
+    name: quantum-ia-db-data
+
+networks:
+  quantum-ia-net:
+    name: quantum-ia-net
